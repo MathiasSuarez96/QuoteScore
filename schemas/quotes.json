@@ -68,7 +68,7 @@
       "type": "text",
       "nullable": true,
       "enum": [
-        "programa1_web",
+        "website",
         "referral",
         "other"
       ],
