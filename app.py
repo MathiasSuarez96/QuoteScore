@@ -31,7 +31,17 @@ h1,h2,h3{letter-spacing:-.035em} h1{font-size:2.7rem!important}
 .stButton button,.stFormSubmitButton button{border-radius:12px;min-height:44px}
 footer{visibility:hidden}
 [data-testid="stAppDeployButton"]{display:none}
-@media(max-width:600px){.logos{gap:14px;padding:16px}.logos img:first-child{width:110px}.logos img:last-child{width:150px;padding-left:14px}h1{font-size:2rem!important}.hero{padding-top:22px}}
+[data-testid="stCheckbox"] label p{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+@media(max-width:600px){
+    .block-container{padding-left:1rem;padding-right:1rem}
+    .logos{gap:12px;padding:16px;flex-wrap:wrap}
+    h1{font-size:2rem!important}.hero{padding-top:22px}
+    [data-testid="stForm"]{padding:16px}
+    .score{padding:18px}.score h2{font-size:1.5rem}
+    [role="tablist"]{gap:0;width:100%}
+    [role="tab"]{flex:1;min-width:0;padding-left:4px;padding-right:4px}
+    [role="tab"] p{font-size:13px;white-space:normal}
+}
 </style>''', unsafe_allow_html=True)
 font=ROOT/'assets'/'Poppins-Regular.ttf'
 if font.exists():
@@ -57,8 +67,10 @@ if 'token' not in st.session_state:
     st.session_state.token=str(uuid4())
 if 'upload_generation' not in st.session_state:
     st.session_state.upload_generation=0
+if 'f_fecha_cotizacion' not in st.session_state:
+    st.session_state.f_fecha_cotizacion = today
 
-tab,history,about=st.tabs(['✦  Evaluar cotización','↗  Mis oportunidades','ⓘ  Sobre el modelo'])
+tab,history,about=st.tabs(['Evaluar','Seguimiento','Modelo'])
 with tab:
     left,right=st.columns([1.1,1.9],gap='large')
     with left:
@@ -66,25 +78,42 @@ with tab:
         st.write('Un PDF de texto alcanza para empezar. Vos confirmás los datos antes de evaluar.')
         demo_bytes=None
         uploaded=None
-        if DEMO:
-            samples=ejemplos(today)
-            sample=st.selectbox('Elegí una cotización ficticia',list(samples))
-            demo_bytes=samples[sample]
-            st.download_button('Descargar PDF de ejemplo',demo_bytes,file_name='quotescore-ejemplo.pdf',mime='application/pdf')
-        else:
-            consent=True
+        read_example = False
+        read_uploaded = False
+        if PUBLIC:
+            samples = ejemplos(today)
+            sample = st.selectbox('Cotización ficticia para probar', list(samples))
+            demo_bytes = samples[sample]
+            read_example = st.button(
+                'Leer PDF de ejemplo' if DEMO else 'Probar con una cotización ficticia',
+                width='stretch',
+            )
+            st.download_button('Descargar PDF de ejemplo', demo_bytes,
+                               file_name='quotescore-ejemplo.pdf', mime='application/pdf')
+        if not DEMO:
+            consent = True
             if CLOUD:
-                st.caption('El PDF se envía al servidor de Streamlit para extraer sus campos. La app no lo guarda en disco ni lo usa para entrenar. No subas nombres, documentos, teléfonos, correos ni localizadores.')
-                consent=st.checkbox('Revisé que el PDF no contiene datos personales y acepto procesarlo en el servidor.',key='pdf_consent')
-            uploaded=st.file_uploader('PDF de cotización',type=['pdf'],key=f'pdf_{st.session_state.upload_generation}',disabled=not consent)
-        if st.button('Leer PDF de ejemplo' if DEMO else 'Leer PDF',disabled=(uploaded is None and demo_bytes is None) or (CLOUD and not consent),use_container_width=True):
+                st.caption('También podés cargar un PDF de texto. Se procesa en el servidor de Streamlit, en memoria. Retirá nombres, documentos, teléfonos, correos y localizadores antes de subirlo.')
+                consent = st.checkbox('El PDF está libre de datos personales.', key='pdf_consent')
+                st.caption('Al subirlo, aceptás su procesamiento en Streamlit. La app no lo guarda en disco ni lo usa para entrenar.')
+            uploaded = st.file_uploader('PDF de cotización', type=['pdf'],
+                                       key=f'pdf_{st.session_state.upload_generation}',
+                                       disabled=not consent)
+            read_uploaded = st.button('Leer PDF', disabled=uploaded is None or not consent,
+                                      width='stretch')
+        if read_example or read_uploaded:
             try:
                 with st.spinner('Leyendo el PDF…'):
-                    extracted=extraer_pdf(demo_bytes if DEMO else uploaded.getvalue())
+                    extracted=extraer_pdf(demo_bytes if read_example else uploaded.getvalue())
                 for key,value in PDF_DEFAULTS.items():
                     st.session_state['f_'+key]=value
                 st.session_state.f_confirmed=False
-                st.session_state.f_puntos=None
+                st.session_state.f_puntos = 'No' if read_example else None
+                st.session_state.f_canal = 'referido' if read_example and 'referido' in bundle['known_channels'] else None
+                st.session_state.example_loaded = read_example
+                st.session_state.token = str(uuid4())
+                if read_example:
+                    st.session_state.f_fecha_cotizacion = today
                 for key,value in extracted.campos.items():
                     st.session_state['f_'+key]=value
                 st.session_state.pdf_warnings=extracted.avisos
@@ -98,6 +127,8 @@ with tab:
             except ValueError as exc:
                 st.error(str(exc))
         st.caption('Procesamiento en memoria del servidor. Sin OCR para capturas o escaneos. Los registros duran solo tu sesión.' if CLOUD else 'La demo procesa solo los PDF ficticios incluidos, en memoria del servidor. No admite documentos de clientes.' if DEMO else 'El PDF se procesa en memoria. No se guarda ni se envía a servicios externos. No hay OCR para capturas o escaneos.')
+        if st.session_state.get('example_loaded'):
+            st.info('Estás usando una cotización ficticia. Revisá los datos y pulsá Evaluar para explorar el puntaje.')
         if 'pdf_fields' in st.session_state:
             labels=dict(destino='destino',producto='producto',fecha_viaje='salida',fecha_regreso='regreso',pax='pasajeros',menores='menores',monto='monto',moneda='moneda',alcance='alcance del precio',puntos='puntos')
             detected=st.session_state.pdf_fields
@@ -108,7 +139,7 @@ with tab:
             missing=[labels[k] for k in ('destino','producto','fecha_viaje','pax','menores','monto') if k not in detected]
             if missing:st.caption('No se pudo leer: '+', '.join(missing)+'.')
             st.info('Ahora revisá los datos completados, agregá los pendientes, confirmá la primera propuesta y pulsá Evaluar. Leer PDF no ejecuta el modelo.')
-            st.caption('Podés elegir otro ejemplo y volver a leerlo.' if DEMO else 'El archivo se retiró del cargador después de leerlo. Para leer otro, usá Upload.')
+            st.caption('Podés elegir otro ejemplo y volver a probar.' if st.session_state.get('example_loaded') else 'El archivo se retiró del cargador después de leerlo. Para leer otro, usá Upload.')
         for warning in st.session_state.get('pdf_warnings',[]):
             st.info(warning)
         prices=st.session_state.get('pdf_prices',[])
@@ -117,10 +148,10 @@ with tab:
             if st.button('Usar este precio',disabled=choice is None):
                 for key,value in prices[choice].items():st.session_state['f_'+key]=value
                 st.success('Precio cargado en el formulario.')
-        if st.button('Nueva cotización',use_container_width=True):
+        if st.button('Nueva cotización',width='stretch'):
             defaults=dict(PDF_DEFAULTS,fecha_cotizacion=today,canal=None,puntos=None,confirmed=False)
             for key,value in defaults.items():st.session_state['f_'+key]=value
-            for key in ('prediction','pdf_warnings','pdf_fields','pdf_prices','pdf_price_choice','saved'):st.session_state.pop(key,None)
+            for key in ('prediction','pdf_warnings','pdf_fields','pdf_prices','pdf_price_choice','saved','example_loaded'):st.session_state.pop(key,None)
             st.session_state.token=str(uuid4());st.session_state.upload_generation+=1;st.rerun()
         st.caption('Una evaluación representa una opción de la primera propuesta. No ingreses nombres, teléfonos ni localizadores.')
     with right:
@@ -129,7 +160,7 @@ with tab:
             dest=st.text_input('Destino',key='f_destino',placeholder='Ej. Punta Cana',max_chars=120)
             a,b=st.columns(2)
             prod=a.selectbox('Producto',['Paquete','Pasaje','Hotel','Crucero','Mixto','Servicio'],key='f_producto')
-            sent=b.date_input('Primera cotización enviada',value=today,max_value=today,key='f_fecha_cotizacion',format='DD/MM/YYYY')
+            sent=b.date_input('Primera cotización enviada',value=None,max_value=today,key='f_fecha_cotizacion',format='DD/MM/YYYY')
             st.caption('Hoy viene seleccionado. Si cargás una propuesta anterior, indicá su fecha real de envío.')
             a,b=st.columns(2)
             departure=a.date_input('Salida (opcional)',value=None,key='f_fecha_viaje',format='DD/MM/YYYY')
@@ -147,10 +178,12 @@ with tab:
                 st.caption('Este modelo no usa el monto. Nunca reemplaces el precio inicial por el de venta.')
             confirmed=st.checkbox('Confirmo que son datos de la primera propuesta con precio.',key='f_confirmed')
             a,b=st.columns(2)
-            run=a.form_submit_button('Evaluar',use_container_width=True)
-            save=b.form_submit_button('Evaluar y guardar',type='primary',use_container_width=True)
+            run=a.form_submit_button('Evaluar',width='stretch')
+            save=b.form_submit_button('Evaluar y guardar',type='primary',width='stretch')
         if run or save:
             datos=dict(destino=dest.strip(),producto=prod,fecha_cotizacion=sent.isoformat(),fecha_viaje=departure.isoformat() if departure else None,fecha_regreso=returning.isoformat() if returning else None,pax=pax,menores=minors,canal=channel,puntos=points,monto=amount,moneda=currency,alcance=scope,primera_confirmada=confirmed)
+            if PUBLIC:
+                datos['es_ejemplo'] = st.session_state.get('example_loaded', False)
             try:
                 prediction=evaluar(datos,bundle)
                 st.session_state.prediction=prediction
@@ -162,16 +195,26 @@ with tab:
     if st.session_state.get('prediction'):
         p=st.session_state.prediction
         color={'Bajo':'#16845a','Medio':'#ad7100','Alto':'#cd4343'}[p['level']]
-        titulo,explicacion,sugerencia={
-            'Alto':('Riesgo alto de no concretarse','El modelo ubica esta propuesta entre las de mayor riesgo de no terminar en venta. No significa que esté perdida.','Preguntale al cliente qué necesita para avanzar y acordá cuándo volver a hablar. No descartes la oportunidad por este color.'),
-            'Medio':('Riesgo intermedio de no concretarse','El modelo ubica esta propuesta en una posición intermedia: no da una señal clara a favor ni en contra de la venta.','Confirmá si la propuesta se ajusta a lo que busca el cliente y acordá un próximo paso.'),
-            'Bajo':('Riesgo bajo de no concretarse','Es la señal más favorable del semáforo: el modelo ve menos riesgo que en otras propuestas. No significa que la venta esté asegurada.','Mantené el seguimiento y consultá si necesita algo para decidir. No la marques como ganada hasta que la venta esté confirmada.')
+        titulo, explicacion, sugerencia = {
+            'Alto': ('Puntaje experimental alto',
+                     'Esta propuesta se ubica en el tercio superior de los puntajes de referencia.',
+                     'Consultá qué necesita el cliente para avanzar y acordá cuándo volver a hablar.'),
+            'Medio': ('Puntaje experimental medio',
+                      'Esta propuesta se ubica en el tercio intermedio de los puntajes de referencia.',
+                      'Confirmá si la propuesta se ajusta a lo que busca el cliente y acordá un próximo paso.'),
+            'Bajo': ('Puntaje experimental bajo',
+                     'Esta propuesta se ubica en el tercio inferior de los puntajes de referencia.',
+                     'Mantené el seguimiento y consultá si necesita algo para decidir.')
         }[p['level']]
-        st.markdown(f'<div class="score"><div class="eyebrow">¿QUÉ SIGNIFICA PARA VOS?</div><h2 style="color:{color}">● {titulo}</h2><p>{explicacion}</p><h3>Cómo seguir la conversación</h3><p>{sugerencia}</p></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="score"><h2 style="color:{color}">● {titulo}</h2><p>{explicacion}</p></div>', unsafe_allow_html=True)
+        st.write(f'El puntaje supera al de {p["below"]} de las {p["total"]} cotizaciones de referencia. Referencia al {p["reference_cutoff"]}.')
+        st.caption('La comparación muestra una posición relativa. Su utilidad para anticipar ventas o pérdidas todavía requiere validación con resultados confirmados.')
+        st.subheader('Cómo seguir la conversación')
+        st.write(sugerencia)
         st.caption('Las sugerencias son pautas generales de atención; el modelo no identifica por qué un cliente compraría o dejaría de comprar.')
         st.warning('Resultado de demostración basado en datos inventados. Este color no estima el riesgo de una venta real.' if DEMO else 'Herramienta en prueba: el color es orientativo, no garantiza una venta ni una pérdida. Usá también lo que te cuenta el cliente. Si cambiás los datos, volvé a evaluar.')
         with st.expander('Ver cómo se calculó el color'):
-            st.write(f'El riesgo calculado supera al de {p["below"]} de las {p["total"]} cotizaciones de referencia ({p["percentile"]:.0f}%). No es un porcentaje de probabilidad de pérdida. Referencia al {p["reference_cutoff"]}.')
+            st.write(f'El puntaje calculado supera al de {p["below"]} de las {p["total"]} cotizaciones de referencia ({p["percentile"]:.0f}%). No es un porcentaje de probabilidad de pérdida. Referencia al {p["reference_cutoff"]}.')
             st.caption('Bajo, medio y alto representan tres tramos de posición relativa. Todavía no están validados para decisiones comerciales.')
         for warning in p['warnings']:st.info(warning)
 with history:
@@ -182,9 +225,9 @@ with history:
     a,b,c=st.columns(3)
     a.metric('Abiertas',sum(r['resultado']=='Abierta' for r in rows));b.metric('Ganadas',sum(r['resultado']=='Ganada' for r in rows));c.metric('Perdidas',sum(r['resultado']=='Perdida' for r in rows))
     if not rows:
-        st.info('Todavía no guardaste ejemplos en esta sesión.' if DEMO else 'Todavía no guardaste cotizaciones en esta app. Tus registros históricos se conservan por separado.')
+        st.info('Todavía no guardaste cotizaciones en esta sesión.' if PUBLIC else 'Todavía no guardaste cotizaciones en esta app. Tus registros históricos se conservan por separado.')
     else:
-        st.dataframe(rows,use_container_width=True,hide_index=True)
+        st.dataframe(rows,width='stretch',hide_index=True)
         with st.form('outcome'):
             selected=st.selectbox('Oportunidad',rows,format_func=lambda r:f'{r["fecha_cotizacion"]} · {r["destino"]} · {r["id"][-6:]}')
             a,b=st.columns(2)

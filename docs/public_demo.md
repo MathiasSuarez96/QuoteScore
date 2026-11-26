@@ -4,6 +4,8 @@
 
 Entrada: `cloud/streamlit_app.py`; Python 3.14; dependencias: `cloud/requirements.txt`.
 
+Podés probar una cotización ficticia desde el botón de la app o descargar su PDF para recorrer la carga de archivos. Los ejemplos guardados quedan identificados como ficticios.
+
 ## Dos modos explícitos
 
 - Con `quotescore_model_b64` y `quotescore_model_sha256` en Streamlit Secrets: carga un artefacto saneado del modelo histórico; permite subir PDF sin datos personales y evaluar con la regresión logística existente.

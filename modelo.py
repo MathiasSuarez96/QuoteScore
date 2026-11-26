@@ -137,7 +137,8 @@ def evaluar(datos, bundle):
         warnings.append('Este canal no aparece con la misma etiqueta en el entrenamiento.')
     faltan = [k for k in ('pax','menores','fecha_viaje','canal','puntos') if datos.get(k) is None]
     if faltan:
-        warnings.append('Datos desconocidos: ' + ', '.join(faltan) + '. El pipeline usa su tratamiento de faltantes.')
+        labels = dict(pax='pasajeros', menores='menores', fecha_viaje='salida', canal='canal', puntos='uso de puntos')
+        warnings.append('Datos pendientes: ' + ', '.join(labels[key] for key in faltan) + '. Podés completarlos y volver a evaluar.')
     return dict(raw_score=p, percentile=percentile, below=below, total=len(reference), level=level,
                 model_version=bundle['metadata']['model_version'], reference_cutoff=bundle['metadata']['cutoff'], warnings=warnings)
 
