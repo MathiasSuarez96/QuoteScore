@@ -181,7 +181,7 @@ with tab:
             run=a.form_submit_button('Evaluar',width='stretch')
             save=b.form_submit_button('Evaluar y guardar',type='primary',width='stretch')
         if run or save:
-            datos=dict(destino=dest.strip(),producto=prod,fecha_cotizacion=sent.isoformat(),fecha_viaje=departure.isoformat() if departure else None,fecha_regreso=returning.isoformat() if returning else None,pax=pax,menores=minors,canal=channel,puntos=points,monto=amount,moneda=currency,alcance=scope,primera_confirmada=confirmed)
+            datos=dict(destino=dest.strip(),producto=prod,fecha_cotizacion=sent.isoformat() if sent else None,fecha_viaje=departure.isoformat() if departure else None,fecha_regreso=returning.isoformat() if returning else None,pax=pax,menores=minors,canal=channel,puntos=points,monto=amount,moneda=currency,alcance=scope,primera_confirmada=confirmed)
             if PUBLIC:
                 datos['es_ejemplo'] = st.session_state.get('example_loaded', False)
             try:

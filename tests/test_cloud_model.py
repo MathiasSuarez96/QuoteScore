@@ -78,3 +78,14 @@ class CloudTests(unittest.TestCase):
         self.assertEqual(len(a.session_state['demo_records']), 2)
         self.assertFalse(list(a.session_state['demo_records'].values())[-1]['input']['es_ejemplo'])
         cargar_cloud.clear()
+
+    def test_cleared_quote_date_shows_validation_message(self):
+        cargar_cloud.clear()
+        a = self.app().run()
+        a.text_input(key='f_destino').set_value('Aruba')
+        a.date_input(key='f_fecha_cotizacion').set_value(None)
+        a.checkbox(key='f_confirmed').check()
+        next(button for button in a.button if button.label == 'Evaluar').click().run()
+        self.assertFalse(a.exception)
+        self.assertTrue(any('fecha real de envío' in error.value for error in a.error))
+        cargar_cloud.clear()
