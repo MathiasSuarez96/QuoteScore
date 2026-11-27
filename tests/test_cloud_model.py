@@ -65,7 +65,7 @@ class CloudTests(unittest.TestCase):
         records = a.session_state['demo_records']
         record = next(iter(records.values()))
         self.assertTrue(record['input']['es_ejemplo'])
-        self.assertTrue(any('Puntaje experimental' in item.value for item in a.markdown))
+        self.assertTrue(any('de concretar la venta' in item.value for item in a.markdown))
         self.assertTrue(any('cotizaciones de referencia' in item.value for item in a.markdown))
         next(button for button in a.button if button.label == 'Nueva cotización').click().run()
         self.assertFalse(a.exception)
@@ -88,4 +88,25 @@ class CloudTests(unittest.TestCase):
         next(button for button in a.button if button.label == 'Evaluar').click().run()
         self.assertFalse(a.exception)
         self.assertTrue(any('fecha real de envío' in error.value for error in a.error))
+        cargar_cloud.clear()
+
+    def test_sales_potential_reverses_loss_risk_and_keeps_colors(self):
+        for risk, potential, color in (('Bajo', 'alto', '#16845a'),
+                                       ('Medio', 'medio', '#ad7100'),
+                                       ('Alto', 'bajo', '#cd4343')):
+            with self.subTest(risk=risk):
+                cargar_cloud.clear()
+                prediction = dict(level=risk, below=12, total=32, percentile=37.5,
+                                  reference_cutoff='2026-11-08', warnings=[],
+                                  model_version='fixture')
+                with patch('modelo.evaluar', return_value=prediction):
+                    a = self.app().run()
+                    a.text_input(key='f_destino').set_value('Aruba')
+                    a.checkbox(key='f_confirmed').check()
+                    next(button for button in a.button if button.label == 'Evaluar').click().run()
+                self.assertFalse(a.exception)
+                cards = [item.value for item in a.markdown
+                         if f'Potencial {potential} de concretar la venta' in item.value]
+                self.assertEqual(len(cards), 1)
+                self.assertIn(color, cards[0])
         cargar_cloud.clear()

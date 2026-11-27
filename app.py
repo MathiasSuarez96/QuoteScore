@@ -196,19 +196,18 @@ with tab:
         p=st.session_state.prediction
         color={'Bajo':'#16845a','Medio':'#ad7100','Alto':'#cd4343'}[p['level']]
         titulo, explicacion, sugerencia = {
-            'Alto': ('Puntaje experimental alto',
-                     'Esta propuesta se ubica en el tercio superior de los puntajes de referencia.',
+            'Alto': ('Potencial bajo de concretar la venta',
+                     'El modelo encuentra una señal menos favorable de venta frente a las cotizaciones de referencia.',
                      'Consultá qué necesita el cliente para avanzar y acordá cuándo volver a hablar.'),
-            'Medio': ('Puntaje experimental medio',
-                      'Esta propuesta se ubica en el tercio intermedio de los puntajes de referencia.',
+            'Medio': ('Potencial medio de concretar la venta',
+                      'El modelo encuentra una señal intermedia de venta frente a las cotizaciones de referencia.',
                       'Confirmá si la propuesta se ajusta a lo que busca el cliente y acordá un próximo paso.'),
-            'Bajo': ('Puntaje experimental bajo',
-                     'Esta propuesta se ubica en el tercio inferior de los puntajes de referencia.',
+            'Bajo': ('Potencial alto de concretar la venta',
+                     'El modelo encuentra una señal más favorable de venta frente a las cotizaciones de referencia.',
                      'Mantené el seguimiento y consultá si necesita algo para decidir.')
         }[p['level']]
         st.markdown(f'<div class="score"><h2 style="color:{color}">● {titulo}</h2><p>{explicacion}</p></div>', unsafe_allow_html=True)
-        st.write(f'El puntaje supera al de {p["below"]} de las {p["total"]} cotizaciones de referencia. Referencia al {p["reference_cutoff"]}.')
-        st.caption('La comparación muestra una posición relativa. Su utilidad para anticipar ventas o pérdidas todavía requiere validación con resultados confirmados.')
+        st.caption('Estimación experimental. La probabilidad real de concretar la venta todavía requiere validación con resultados confirmados.')
         st.subheader('Cómo seguir la conversación')
         st.write(sugerencia)
         st.caption('Las sugerencias son pautas generales de atención; el modelo no identifica por qué un cliente compraría o dejaría de comprar.')
@@ -227,7 +226,10 @@ with history:
     if not rows:
         st.info('Todavía no guardaste cotizaciones en esta sesión.' if PUBLIC else 'Todavía no guardaste cotizaciones en esta app. Tus registros históricos se conservan por separado.')
     else:
-        st.dataframe(rows,width='stretch',hide_index=True)
+        display_rows = [dict(row) for row in rows]
+        for row in display_rows:
+            row['potencial_de_venta'] = {'Bajo': 'Alto', 'Medio': 'Medio', 'Alto': 'Bajo'}.get(row.pop('nivel', None), 'Sin evaluar')
+        st.dataframe(display_rows,width='stretch',hide_index=True)
         with st.form('outcome'):
             selected=st.selectbox('Oportunidad',rows,format_func=lambda r:f'{r["fecha_cotizacion"]} · {r["destino"]} · {r["id"][-6:]}')
             a,b=st.columns(2)
@@ -249,7 +251,7 @@ with about:
         st.write('Regresión logística entrenada previamente con casos históricos. El modelo del servidor no se reentrena con tus documentos. Sus parámetros están configurados fuera del repositorio público.')
     else:
         st.write(f'Regresión logística · {meta["training_rows"]} casos '+('sintéticos' if DEMO else 'históricos')+f' · {meta["reference_count"]} ejemplos de referencia.')
-    st.write('El semáforo divide la posición relativa en tres tramos: bajo (menos de 33⅓), medio y alto (desde 66⅔). No son umbrales comerciales.')
+    st.write('El semáforo muestra el potencial orientativo de concretar la venta. Verde indica potencial alto, amarillo medio y rojo bajo. Se obtiene invirtiendo los tres tramos del riesgo relativo calculado por el modelo. La probabilidad real de venta todavía requiere validación.')
     for limitation in meta['limitations']:st.write('• '+limitation)
     st.write('Guardar nuevas oportunidades no reentrena el modelo. Primero habrá que revisar sus resultados y validar una nueva versión.')
     st.caption('Modelo histórico experimental. Archivos procesados en memoria del servidor; registros aislados por sesión.' if CLOUD else 'Demo pública: modelo sintético generado en memoria; ejemplos guardados solo en tu sesión.' if DEMO else 'Código: app.py = pantalla; extraer_pdf.py = sugerencias del PDF; modelo.py = carga y evaluación. Los CSV y el modelo quedan fuera del repositorio.')
